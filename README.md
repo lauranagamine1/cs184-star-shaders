@@ -1,1 +1,36 @@
 # cs184-star-shaders
+
+ReShade effects for CS184.
+
+## Layout
+
+```
+Shaders/
+  Header.fxh       shared helpers (color space, luminance, depth, UI mask)
+  Test.fx          debug views that exercise Header.fxh
+  IncludeTest.fx   does nothing; checks that Header.fxh compiles
+Textures/          textures used by effects (loaded via `texture ... < source = "..."; >`)
+```
+
+New effects go in `Shaders/` as `<Name>.fx` and start with:
+
+```hlsl
+#include "ReShade.fxh"
+#include "Header.fxh"
+```
+
+## Testing
+
+ReShade runs only on Windows (DirectX 9-12, OpenGL, Vulkan).
+
+1. Install ReShade (https://reshade.me) into a game or app and choose the default
+   effect package so `ReShade.fxh` is installed.
+2. Point ReShade at this repo: open the overlay (Home key), go to **Settings**, and add
+   `<path to repo>\Shaders\**` to *Effect search paths* and `<path to repo>\Textures\**`
+   to *Texture search paths*. You can also copy the two folders into the game's
+   `reshade-shaders` folder.
+3. On the **Home** tab, click **Reload** and enable **Test**. Compile errors show
+   up in red next to the effect name, and the full message is in the log.
+4. Switch the *Debug view* setting and check that each view matches its tooltip.
+5. Turn off *Performance Mode* (bottom of the Home tab) so ReShade recompiles
+   automatically when you save a file.

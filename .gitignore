@@ -53,3 +53,14 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+# macOS
+.DS_Store
+
+# ReShade runtime files (if you test from inside this folder)
+ReShade.ini
+ReShade.log
+ReShadePreset.ini
+*.addon
+*.addon32
+*.addon64
