@@ -10,6 +10,7 @@ Shaders/
   Test.fx          debug views that exercise Header.fxh
   IncludeTest.fx   does nothing; checks that Header.fxh compiles
   DepthOfField.fx  depth of field with adjustable focus and gather-based bokeh blur
+  Bloom.fx         local-contrast bloom with optional starburst
 Textures/          textures used by effects (loaded via `texture ... < source = "..."; >`)
 ```
 
