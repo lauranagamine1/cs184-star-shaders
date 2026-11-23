@@ -137,8 +137,8 @@ float3 PS_AntiAliasing(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     bool reachedNegative = abs(deltaNegative) >= searchThreshold;
     bool reachedPositive = abs(deltaPositive) >= searchThreshold;
 
-    [loop]
-    for (int i = 1; i < FXAA_SEARCH_STEPS; i++)
+    [unroll]
+    for (int i = 0; i < FXAA_SEARCH_STEPS; i++)
     {
         if (!reachedNegative)
         {
@@ -153,9 +153,6 @@ float3 PS_AntiAliasing(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
             deltaPositive = SampleLuminance(uvPositive) - localAverage;
             reachedPositive = abs(deltaPositive) >= searchThreshold;
         }
-
-        if (reachedNegative && reachedPositive)
-            break;
     }
 
     float distanceNegative = isHorizontal ? uv.x - uvNegative.x
