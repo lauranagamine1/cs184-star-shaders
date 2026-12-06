@@ -1,7 +1,7 @@
 // DepthOfField.fx: depth of field with autofocus and a half-resolution gather-based bokeh blur.
 //
 // Passes:
-//   Focus       1x1   pick the focus depth (autofocus or manual), smoothed over time
+//   Focus       1x1   pick the in-focus depth span (autofocus or manual), smoothed over time
 //   StoreFocus  1x1   keep this frame's focus for next frame's smoothing
 //   CoC         full  linear color + signed circle of confusion (blur radius) in alpha
 //   Downsample  half  CoC-weighted 2x2 average, so sharp pixels don't leak into the blur
@@ -29,6 +29,17 @@ uniform bool AutoFocus <
     ui_tooltip = "Focus on the nearest object inside the focus area\n"
                  "(the horse, with the default third-person camera).";
 > = true;
+
+uniform float SubjectDepth <
+    ui_category = "Focus";
+    ui_type = "slider";
+    ui_min = 0.0; ui_max = 3.0;
+    ui_label = "Subject depth";
+    ui_tooltip = "Autofocus also keeps sharp whatever in the focus area is up to this much\n"
+                 "farther than the nearest point (as a fraction of its distance), so the\n"
+                 "rider stays sharp behind the horse's head in a front view.\n"
+                 "0 = focus on the nearest point only.";
+> = 1.0;
 
 uniform float2 FocusPoint <
     ui_category = "Focus";
@@ -95,8 +106,9 @@ uniform bool ShowFocus <
                  "Yellow box = autofocus area.";
 > = false;
 
-texture DOF_FocusTex     { Width = 1; Height = 1; Format = R32F; };
-texture DOF_FocusPrevTex { Width = 1; Height = 1; Format = R32F; };
+// Focus span: x = nearest in-focus depth, y = farthest.
+texture DOF_FocusTex     { Width = 1; Height = 1; Format = RG32F; };
+texture DOF_FocusPrevTex { Width = 1; Height = 1; Format = RG32F; };
 texture DOF_ColorCoCTex  { Width = BUFFER_WIDTH;      Height = BUFFER_HEIGHT;      Format = RGBA16F; };
 texture DOF_DownTex      { Width = BUFFER_WIDTH >> 1; Height = BUFFER_HEIGHT >> 1; Format = RGBA16F; };
 texture DOF_GatherTex    { Width = BUFFER_WIDTH >> 1; Height = BUFFER_HEIGHT >> 1; Format = RGBA16F; };
@@ -115,52 +127,78 @@ float2 FocusHalfSize()
 }
 
 // Signed CoC in full-res pixels: negative = in front of focus, positive = behind.
+// Everything inside the focus span (widened by FocusRange) is sharp.
 // Monotonic in depth, so comparing signed CoCs also compares depths.
-float ComputeCoC(float depth, float focus)
+float ComputeCoC(float depth, float2 focus)
 {
-    float diff = depth - focus;
-    float t = max(abs(diff) - FocusRange * focus, 0.0) / max(depth, 1e-5);
+    float nearEdge = focus.x * (1.0 - FocusRange);
+    float farEdge  = focus.y * (1.0 + FocusRange);
+    float diff = depth < nearEdge ? depth - nearEdge : max(depth - farEdge, 0.0);
+    float t = abs(diff) / max(depth, 1e-5);
     return sign(diff) * saturate(t * BlurStrength) * MaxBlur;
 }
 
-float PS_Focus(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+float AutoFocusSample(int x, int y, float2 halfSize)
 {
-    float target = FocusDistance;
+    float2 t = float2(x, y) / (DOF_FOCUS_GRID - 1) * 2.0 - 1.0;
+    return SSO::Depth(saturate(FocusPoint + t * halfSize));
+}
+
+float2 PS_Focus(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+{
+    float2 target = FocusDistance.xx;
 
     if (AutoFocus)
     {
         // Nearest depth in the area: the horse is in front of the scenery behind it,
         // so this locks onto the horse instead of the ground or sky between its legs.
         float2 halfSize = FocusHalfSize();
-        target = 1.0;
+        float nearest = 1.0;
 
         [unroll]
         for (int y = 0; y < DOF_FOCUS_GRID; y++)
         {
             [unroll]
             for (int x = 0; x < DOF_FOCUS_GRID; x++)
+                nearest = min(nearest, AutoFocusSample(x, y, halfSize));
+        }
+
+        // Farthest depth that still belongs to the subject. From the front the
+        // horse's head is nearest and the rider is behind it; without this the
+        // rider falls outside the sharp band. Distant scenery is past the cutoff.
+        float cutoff = nearest * (1.0 + SubjectDepth);
+        float farthest = nearest;
+
+        [unroll]
+        for (int y2 = 0; y2 < DOF_FOCUS_GRID; y2++)
+        {
+            [unroll]
+            for (int x2 = 0; x2 < DOF_FOCUS_GRID; x2++)
             {
-                float2 t = float2(x, y) / (DOF_FOCUS_GRID - 1) * 2.0 - 1.0;
-                target = min(target, SSO::Depth(saturate(FocusPoint + t * halfSize)));
+                float d = AutoFocusSample(x2, y2, halfSize);
+                if (d <= cutoff)
+                    farthest = max(farthest, d);
             }
         }
+
+        target = float2(nearest, farthest);
     }
 
-    float prev = tex2D(sDOF_FocusPrev, float2(0.5, 0.5)).x;
+    float2 prev = tex2D(sDOF_FocusPrev, float2(0.5, 0.5)).xy;
     float k = (AutoFocus && FocusSmoothing > 0.0)
             ? 1.0 - exp(-frametime * 0.001 / FocusSmoothing)
             : 1.0;
     return lerp(prev, target, k);
 }
 
-float PS_StoreFocus(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
+float2 PS_StoreFocus(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    return tex2D(sDOF_Focus, float2(0.5, 0.5)).x;
+    return tex2D(sDOF_Focus, float2(0.5, 0.5)).xy;
 }
 
 float4 PS_CoC(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
-    float focus = tex2D(sDOF_Focus, float2(0.5, 0.5)).x;
+    float2 focus = tex2D(sDOF_Focus, float2(0.5, 0.5)).xy;
     float3 color = SSO::SRGBToLinear(tex2D(ReShade::BackBuffer, uv).rgb);
     return float4(color, ComputeCoC(SSO::Depth(uv), focus));
 }
