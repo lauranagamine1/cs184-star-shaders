@@ -169,12 +169,16 @@ float3 ExtractSource(float3 color, float localAverage)
 // Multiplier on glow extracted from a pixel: SkyLightBoost for sky, 1 otherwise.
 float SourceGain(float2 uv)
 {
+    if (abs(SkyLightBoost - 1.0) < 1e-4)
+        return 1.0;
     return SSO::Depth(uv) >= SKY_DEPTH ? SkyLightBoost : 1.0;
 }
 
 // Multiplier on glow drawn over a pixel: 1 for sky, ForegroundBloom otherwise.
 float DepthScale(float2 uv)
 {
+    if (ForegroundBloom >= 1.0)
+        return 1.0;
     return SSO::Depth(uv) >= SKY_DEPTH ? 1.0 : ForegroundBloom;
 }
 
@@ -249,6 +253,8 @@ float3 CompositeGlow(float3 scene, float3 bloom)
 // Scene luminance at 1/4 res (4 taps cover each 4x4 block). Its mips give the local average.
 float PS_SceneLuma(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
+    if (LocalContrast <= 0.0)
+        return 0.0;
     float2 o = BUFFER_PIXEL_SIZE;
     return 0.25 * (SSO::Luminance(SampleLinear(uv + float2(-o.x, -o.y)))
                  + SSO::Luminance(SampleLinear(uv + float2( o.x, -o.y)))
@@ -261,7 +267,9 @@ float PS_SceneLuma(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 float4 PS_Extract(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 {
     float2 o = 0.5 * BUFFER_PIXEL_SIZE;
-    float localAverage = tex2Dlod(sBloom_Scene, float4(uv, 0.0, BLOOM_LOCAL_LEVEL)).r;
+    float localAverage = 0.0;
+    if (LocalContrast > 0.0)
+        localAverage = tex2Dlod(sBloom_Scene, float4(uv, 0.0, BLOOM_LOCAL_LEVEL)).r;
 
     float2 uvA = uv + float2(-o.x, -o.y);
     float2 uvB = uv + float2( o.x, -o.y);

@@ -4,7 +4,7 @@
 uniform int StarGradeLook <
     ui_type = "combo";
     ui_label = "Color grading look";
-    ui_items = "Identity\0Golden Hour\0Cool Dusk\0";
+    ui_items = "Identity\0Golden Hour\0Cool Dusk\0Classic Film\0";
 > = 1;
 
 uniform float StarGradeStrength <
@@ -16,10 +16,11 @@ uniform float StarGradeStrength <
 > = 0.75;
 
 // Each look occupies 32 rows. Blue slices are laid out horizontally.
+// 0 identity, 1 golden hour, 2 cool dusk, 3 classic film (lifted teal shadows, warm highlights).
 texture2D StarGradeLUT < source = "StarGradeLUT.png"; >
 {
     Width = 1024;
-    Height = 96;
+    Height = 128;
     Format = RGBA8;
 };
 
@@ -43,7 +44,7 @@ float4 StarGradePS(float4 position : SV_Position, float2 uv : TEXCOORD) : SV_Tar
     float slice = floor(grid.b);
     float nextSlice = min(slice + 1.0, 31.0);
     float row = float(StarGradeLook) * 32.0 + grid.g + 0.5;
-    float2 textureSize = float2(1024.0, 96.0);
+    float2 textureSize = float2(1024.0, 128.0);
 
     float2 uv0 = float2(slice * 32.0 + grid.r + 0.5, row) / textureSize;
     float2 uv1 = float2(nextSlice * 32.0 + grid.r + 0.5, row) / textureSize;

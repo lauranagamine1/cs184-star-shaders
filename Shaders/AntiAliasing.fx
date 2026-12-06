@@ -140,19 +140,15 @@ float3 PS_AntiAliasing(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Targ
     [unroll]
     for (int i = 0; i < FXAA_SEARCH_STEPS; i++)
     {
-        if (!reachedNegative)
-        {
-            uvNegative -= alongStep;
-            deltaNegative = SampleLuminance(uvNegative) - localAverage;
-            reachedNegative = abs(deltaNegative) >= searchThreshold;
-        }
-
-        if (!reachedPositive)
-        {
-            uvPositive += alongStep;
-            deltaPositive = SampleLuminance(uvPositive) - localAverage;
-            reachedPositive = abs(deltaPositive) >= searchThreshold;
-        }
+        // Keep walking only until the edge ends. No if/break: ReShade cannot unroll those.
+        float walkNeg = reachedNegative ? 0.0 : 1.0;
+        float walkPos = reachedPositive ? 0.0 : 1.0;
+        uvNegative -= alongStep * walkNeg;
+        uvPositive += alongStep * walkPos;
+        deltaNegative = SampleLuminance(uvNegative) - localAverage;
+        deltaPositive = SampleLuminance(uvPositive) - localAverage;
+        reachedNegative = reachedNegative || abs(deltaNegative) >= searchThreshold;
+        reachedPositive = reachedPositive || abs(deltaPositive) >= searchThreshold;
     }
 
     float distanceNegative = isHorizontal ? uv.x - uvNegative.x

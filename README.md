@@ -11,7 +11,19 @@ Shaders/
   IncludeTest.fx   does nothing; checks that Header.fxh compiles
   DepthOfField.fx  depth of field with autofocus and half-res gather-based bokeh blur
   Bloom.fx         local-contrast bloom with optional starburst
+  SSAO.fx          horizon ambient occlusion from the depth buffer
+  TemporalAO.fx    same occlusion with a depth-rejected history blend
+  Vignette.fx      radial edge darkening
+  FilmGrain.fx     animated grain in linear light
+  ColorGrading.fx  lookup-table grade (Golden Hour, Cool Dusk, Classic Film)
+  AntiAliasing.fx  FXAA
+  VolumetricFog.fx height fog with optional light shafts
 Textures/          textures used by effects (loaded via `texture ... < source = "..."; >`)
+  StarGradeLUT.png lookup table for ColorGrading.fx
+Presets/           ReShade presets
+  Minimal.ini      SSAO, bloom, depth of field, AA
+  Cinematic.ini    SSAO, bloom, depth of field, grading, vignette, AA
+  ClassicFilm.ini  bloom, depth of field, print-film grade, vignette, grain
 ```
 
 New effects go in `Shaders/` as `<Name>.fx` and start with:
